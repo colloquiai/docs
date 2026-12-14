@@ -48,7 +48,7 @@ An agent with [business hours and closures](/core-concepts/business-hours) also 
 | `business_closure_start_date`, `business_closure_end_date` | Its first and last day, as `2026-12-25`, or empty |
 | `business_closure_type` | `holiday` or `normal`, or empty when today is not inside a closure |
 
-They are a snapshot of the moment the call started and do not change during it. On a closure that falls inside normal hours `is_business_open` and `is_business_closed` are both `True`, so branch on holiday, then closed, and treat what is left as open. In an equation compare them with `True` or `False`, capital first letter; see [Variables in equations](#variables-in-equations).
+They are a snapshot of the moment the call started and do not change during it. On a closure that falls inside normal hours `is_business_open` and `is_business_closed` are both `True`, so branch on holiday, then closed, and treat what is left as open. In an equation compare them with `1` for true and `0` for false; see [Variables in equations](#variables-in-equations).
 
 Because the caller's number is already known, never ask for it. Ask whether the number they are calling from is the best one to reach them on, and use `{{user_number}}` in the message or API call.
 
@@ -89,7 +89,7 @@ A `contacts.` placeholder whose contact is not in a linked directory, or whose f
 | string | Text | The default |
 | number | Decimal number | Compares numerically |
 | integer | Whole number | Compares numerically |
-| boolean | true or false | Compare with `True` or `False`, capital first letter, or with `1` or `0` |
+| boolean | true or false | Compare with `1` for true and `0` for false |
 | enum | One of the **Choices** | Matched case-insensitively, stored with the configured spelling; a value outside the choices is not stored |
 
 The description is a prompt to the extractor, and it is where extraction problems are fixed. A value that will be read back or sent as digits needs "digits only, exactly as the caller said them, do not reformat". A value that is optional needs a stated fallback, "if not given, use an empty string", because variables are required by default and a bare "leave blank" still makes the model produce something.
@@ -100,7 +100,7 @@ Variable names must start with a letter, underscore or hyphen and contain only l
 
 ## Response variables
 
-A [Custom Function](/build-an-agent/tools/custom-function) saves fields from the response body as variables by JSON path: `$.id`, `$.data.results[0].name`, or the dotted form `data.results.0.name`. They are stored only when the request succeeds and the path resolves, and keep the type the API returned, so a JSON number compares numerically and a JSON boolean compares as `True` or `False`. A failed request stores nothing, which is why `{{result_id}} exists` is the reliable success test.
+A [Custom Function](/build-an-agent/tools/custom-function) saves fields from the response body as variables by JSON path: `$.id`, `$.data.results[0].name`, or the dotted form `data.results.0.name`. They are stored only when the request succeeds and the path resolves, and keep the type the API returned, so a JSON number compares numerically and a JSON boolean compares as `1` or `0`. A failed request stores nothing, which is why `{{result_id}} exists` is the reliable success test.
 
 ## Missing variables
 
@@ -116,7 +116,7 @@ Two rules follow:
 
 ## Variables in equations
 
-A bare `{{variable}}` on either side resolves to the stored value with its type. `==` and `!=` compare numerically when both sides are numbers and as text otherwise, so an integer `18` equals the literal `18`. A true-or-false value, whether a business variable, an extracted boolean or a JSON boolean from a response, is written as `True` or `False` when compared as text: `{{is_business_closed}} is True` matches, and `true` in lower case does not. `1` and `0` also match, because a true-or-false value counts as a number. In a prompt or a static line the same value reads as `True` or `False`. The numeric operators need both sides to parse as numbers, so an unset variable or a time written with a colon makes them false. See [Edges and conditions](/conversation-flows/edges#equation-conditions).
+A bare `{{variable}}` on either side resolves to the stored value with its type. `==` and `!=` compare numerically when both sides are numbers and as text otherwise, so an integer `18` equals the literal `18`. A true-or-false value, whether a business variable, an extracted boolean or a JSON boolean from a response, counts as the number 1 or 0, so compare it with `1` or `0`: `{{is_business_closed}} is 1` matches when the business is closed. The word `true` in lower case never matches. `True` and `False` with a capital first letter do, because that is how the value reads as text, and it is how the value appears in a prompt or a static line. The numeric operators need both sides to parse as numbers, so an unset variable or a time written with a colon makes them false. See [Edges and conditions](/conversation-flows/edges#equation-conditions).
 
 ## Examples
 
@@ -129,9 +129,9 @@ Just to confirm: your name is {{caller_name}} and the number is {{callback_numbe
 An open, closed or public holiday check on a Logic Split, as three rows in this order:
 
 ```text
-{{is_business_holiday}}  is  True   → Holiday Message
-{{is_business_closed}}   is  True   → After Hours
-Else                                → Greeting
+{{is_business_holiday}}  is  1   → Holiday Message
+{{is_business_closed}}   is  1   → After Hours
+Else                             → Greeting
 ```
 
 A time-of-day check of its own on a Logic Split, with **All of the conditions match**:
@@ -220,7 +220,7 @@ The latest transfer went to a custom entry, which sets no `transfer_target_*` va
 Not from a variable. `transfer_target_availability_days` holds the contact's whole week as data, not a sentence, and a contact who follows the agent's working hours has no hours of their own to read. Have the next node offer a message or another person instead.
 
 **Why does my `{{is_business_open}}` check never match?**
-The value was typed as `true`. Use `True`. And prefer `{{is_business_closed}}`: open ignores closures.
+The value was typed as `true`. Use `1`. And prefer `{{is_business_closed}}`: open ignores closures.
 
 ## Related
 

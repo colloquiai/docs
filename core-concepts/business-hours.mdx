@@ -150,9 +150,9 @@ In a conversation flow, branch with [equation conditions](/conversation-flows/ed
 ```text
 Start
   → Check Business Status (logic split)
-      ├─ {{is_business_holiday}} is True → Holiday Message
-      ├─ {{is_business_closed}}  is True → After Hours
-      └─ Else                             → Greeting (open)
+      ├─ {{is_business_holiday}} is 1 → Holiday Message
+      ├─ {{is_business_closed}}  is 1 → After Hours
+      └─ Else                          → Greeting (open)
 ```
 
 The Logic Split can be the first node of the flow: wire the start marker to it and the status is decided before anything is said, so each path speaks its own greeting.
@@ -160,7 +160,7 @@ The Logic Split can be the first node of the flow: wire the start marker to it a
 Equations are evaluated top to bottom and the first match wins, so the holiday row sits above the closed row; on a public holiday both are true.
 
 <Warning>
-Type the value as `True` or `False`, with a capital first letter. The comparison is by exact text, and `true` in lower case never matches, which sends every call down **Else**. `1` and `0` also work. Do not use **exists** on the three `is_business_*` variables: they always have a value, so **exists** is always true.
+Type the value as `1` for true and `0` for false. A true-or-false variable counts as the number 1 or 0, so `{{is_business_closed}} is 1` matches when the business is closed. The words `true` and `yes` never match, which sends every call down **Else** without an error. `True` and `False` with a capital first letter also match, since that is how the value reads as text, but `1` and `0` leave no room for a slip of case. Do not use **exists** on the three `is_business_*` variables: they always have a value, so **exists** is always true.
 </Warning>
 
 To branch on whether there is a closure today without caring about its type, use `{{business_closure_type}} exists`. Prefer it to the name, which may be blank.
@@ -188,7 +188,7 @@ A contact in a [Contacts Directory](/core-concepts/contacts) has an **Availabili
 
 Four consequences:
 
-- **Closures do not apply to contacts.** Only the weekly working hours are followed. On a public holiday that falls on a normal working day, a contact on **Agent working hours** still counts as available and a transfer will dial them. Keep the closed path of the flow away from the Transfer Call node; do not rely on contact availability to stop holiday transfers.
+- **Closures do not apply to contacts.** This is by design: a closure is a setting of the business, and the flow decides what happens to callers on it. Only the weekly working hours are followed. On a public holiday that falls on a normal working day, a contact on **Agent working hours** still counts as available and a transfer will dial them. Keep the closed path of the flow away from the Transfer Call node; do not rely on contact availability to stop holiday transfers.
 - **No working hours means never available.** If the agent has none set, the contact's dialog shows "No agent business working hours set" and "This contact will not be available to accept calls until working hours are set."
 - **One directory, several agents.** A directory can be linked to more than one agent. The contact follows whichever agent is handling the call, so the same person can be available to one agent and not another. The contact's dialog previews the hours of each linked agent.
 - **Checked at transfer time.** Unlike the `is_business_*` variables, a contact's availability is checked when the transfer is attempted, so a transfer at 5:05 PM against a 5:00 PM close is not dialled even though the call started "open".
@@ -273,10 +273,10 @@ A closure comes back with its `id`, `name`, `description`, `start_date`, `end_da
 
 <AccordionGroup>
   <Accordion title="Every call takes the closed path, even during the day">
-    In order of likelihood: no working hours are set, so the agent is never open; the agent's timezone is wrong, so the hours are being read hours out; today is inside a closure, which closes the whole day; or the equation compares with `true` in lower case and is falling through to an **Else** that happens to be the closed path.
+    In order of likelihood: no working hours are set, so the agent is never open; the agent's timezone is wrong, so the hours are being read hours out; today is inside a closure, which closes the whole day; or the equation compares with the word `true` instead of `1` and is falling through to an **Else** that happens to be the closed path.
   </Accordion>
   <Accordion title="Every call takes the open path, even at night">
-    The equation value is `true` or `yes` instead of `True`, so the closed and holiday rows never match and **Else** is the open path. Change the value to `True`.
+    The equation value is `true` or `yes` instead of `1`, so the closed and holiday rows never match and **Else** is the open path. Change the value to `1`.
   </Accordion>
   <Accordion title="We were closed for a public holiday and the agent still transferred calls">
     Either the flow routes on `is_business_open`, which ignores closures, or the contacts follow **Agent working hours**, which also ignore closures. Route on `is_business_holiday` and `is_business_closed`, and make sure the only way into the Transfer Call node is from the open branch.

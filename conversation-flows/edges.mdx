@@ -14,7 +14,7 @@ An edge is a transition from one node to another with a condition that says when
 | Kind | Judged by | Use for |
 |---|---|---|
 | Prompt | The model, from the caller's latest message or a node's result | Intent: "Caller asks about opening hours" |
-| Equation | Code, from variable values | Known values: `{{booking_id}} exists`, `{{is_business_closed}} is True`, `{{current_hour}} >= 17` |
+| Equation | Code, from variable values | Known values: `{{booking_id}} exists`, `{{is_business_closed}} is 1`, `{{current_hour}} >= 17` |
 | Else | Nobody; it is the fallback | Everything that matched nothing above |
 
 ### Prompt conditions
@@ -52,9 +52,9 @@ The left side is usually a variable. Either side may also be a literal, and a li
 
 Numeric literals are plain digits. Compare times as `0900` and `1730`, not `09:00`: a literal with a colon does not parse as a number, so the comparison is silently false and the call takes whatever path is left, usually "closed".
 
-A true-or-false variable is compared with `True` or `False`, written with a capital first letter. This covers the business variables `{{is_business_open}}`, `{{is_business_closed}}` and `{{is_business_holiday}}`, extracted booleans and JSON booleans from a Custom Function. `true` in lower case is compared as text and never matches, so the call silently takes whatever row is left. `1` and `0` also match. **exists** is no test of a true-or-false variable: `False` is a value, so it exists.
+A true-or-false variable is compared with `1` for true and `0` for false. This covers the business variables `{{is_business_open}}`, `{{is_business_closed}}` and `{{is_business_holiday}}`, extracted booleans and JSON booleans from a Custom Function. The word `true` in lower case is compared as text and never matches, so the call silently takes whatever row is left. `True` and `False` with a capital first letter also match. **exists** is no test of a true-or-false variable: `False` is a value, so it exists.
 
-To branch on opening hours, test `{{is_business_holiday}} is True`, then `{{is_business_closed}} is True`, and let **Else** be the open path. See [Business hours and closures](/core-concepts/business-hours#routing-on-open-closed-and-holiday).
+To branch on opening hours, test `{{is_business_holiday}} is 1`, then `{{is_business_closed}} is 1`, and let **Else** be the open path. See [Business hours and closures](/core-concepts/business-hours#routing-on-open-closed-and-holiday).
 
 Use `exists` to branch on whether an API call succeeded: a returned id exists on success and not on failure, and you do not have to guess a status string.
 

@@ -93,14 +93,14 @@ Then branch on `{{caller_name}} exists` before any static line that would speak 
 ```text
 Start
   → Check Business Status (logic split)
-      ├─ {{is_business_holiday}} is True → Holiday Message (static, names {{business_closure_name}})
-      ├─ {{is_business_closed}}  is True → After Hours (static: "we're closed right now, can I take a message?")
-      └─ Else                             → Greeting (open)
+      ├─ {{is_business_holiday}} is 1 → Holiday Message (static, names {{business_closure_name}})
+      ├─ {{is_business_closed}}  is 1 → After Hours (static: "we're closed right now, can I take a message?")
+      └─ Else                          → Greeting (open)
 ```
 
-The holiday row goes first because both are true on a public holiday. The value is `True` with a capital first letter. Adding next month's holiday is then a closure in the dashboard, live at once, with no change to the flow and nothing to publish.
+The holiday row goes first because both are true on a public holiday. The value is `1`, which is how true is written in an equation. Adding next month's holiday is then a closure in the dashboard, live at once, with no change to the flow and nothing to publish.
 
-**Anti-pattern.** Routing on `{{is_business_open}}`, which ignores closures and sends holiday callers down the open path. Comparing with `true` in lower case, which never matches. Hours written into the global prompt.
+**Anti-pattern.** Routing on `{{is_business_open}}`, which ignores closures and sends holiday callers down the open path. Comparing with the word `true`, which never matches. Hours written into the global prompt.
 
 ### Time-gated transfer
 
@@ -111,8 +111,8 @@ The holiday row goes first because both are true on a public holiday. The value 
 ```text
 Caller asks for a person
   → Check Hours (logic split)
-      ├─ {{is_business_closed}} is True → Closed (static: "we're closed right now, can I take a message?")
-      │                                     → After User Responds → Route After Closed
+      ├─ {{is_business_closed}} is 1 → Closed (static: "we're closed right now, can I take a message?")
+      │                                  → After User Responds → Route After Closed
       └─ Else → Transfer to Reception
                   Transfer unavailable → Take a Message
                   Transfer failed      → Take a Message
