@@ -34,6 +34,22 @@ These are set when the call starts.
 | `current_node` | The name of the node the call is in |
 | `previous_node` | The name of the node the call came from; unchanged when a node re-enters itself |
 
+### Business variables
+
+An agent with [business hours and closures](/core-concepts/business-hours) also gets these at call start. They exist on every agent; with nothing configured the business reads as closed.
+
+| Variable | Value |
+|---|---|
+| `is_business_open` | `True` when the call started inside the agent's working hours for that day, otherwise `False`. Takes no account of closures |
+| `is_business_closed` | `True` when the call started outside the working hours, or today is inside any closure |
+| `is_business_holiday` | `True` when today is inside a closure of type **Public holiday** |
+| `business_closure_name` | The name of the closure today is inside, or empty |
+| `business_closure_description` | Its description, or empty |
+| `business_closure_start_date`, `business_closure_end_date` | Its first and last day, as `2026-12-25`, or empty |
+| `business_closure_type` | `holiday` or `normal`, or empty when today is not inside a closure |
+
+They are a snapshot of the moment the call started and do not change during it. On a closure that falls inside normal hours `is_business_open` and `is_business_closed` are both `True`, so branch on holiday, then closed, and treat what is left as open. In an equation compare them with `True` or `False`, capital first letter; see [Variables in equations](#variables-in-equations).
+
 Because the caller's number is already known, never ask for it. Ask whether the number they are calling from is the best one to reach them on, and use `{{user_number}}` in the message or API call.
 
 ## Time variables
@@ -50,16 +66,16 @@ Each accepts a timezone suffix that overrides the agent's: `{{current_hour_Austr
 
 Setting a timezone also does two things in the background. The global prompt gains a "Time Awareness" section and a `get_current_time` tool the model is told to call before answering anything time-sensitive, including relative dates like "next Thursday". And every silent model call (extraction, composing a function's arguments or an SMS) is given the current date, this week's and next week's calendars, and the rule that "next Friday" means the Friday of next week, so an extracted date is resolved correctly.
 
-For an hours check, compare `{{current_hour}}` with a numeric operator: `{{current_hour}} >= 9` and `{{current_hour}} < 17.5`. Day-of-week is not exposed as a number; extract it with an Extract Variable node from the calendar line, or have a Custom Function return it, and branch on that.
+For an hours check, use the [business variables](#business-variables): `{{is_business_closed}}` already accounts for the day of the week, split days and closures, and the hours are changed in one place without touching the flow. Compare `{{current_hour}}` with a numeric operator, `{{current_hour}} >= 9` and `{{current_hour}} < 17.5`, when a branch needs a time of its own or must use the time at that point in the call instead of at its start. Day-of-week is not exposed as a number.
 
 ## Reserved variables
 
-These names are maintained by the platform, alongside `current_node` and `previous_node` above. They come into play when the agent is linked to a [Contacts Directory](/core-concepts/contacts). Do not extract into them.
+These names are maintained by the platform, alongside `current_node`, `previous_node` and the business variables above. They come into play when the agent is linked to a [Contacts Directory](/core-concepts/contacts). Do not extract into them.
 
 | Variable | Set when | Value |
 |---|---|---|
 | `transfer_attempts` | A Transfer Call node's transfer does not connect, for any reason | Integer count of failed transfers so far in the call, across every Transfer Call node. Compares numerically. Unset until the first failure, so test `exists` or treat not-set as zero |
-| `transfer_target_<field>` | A transfer resolves a directory contact, directly or as the department member chosen | One variable per field of that contact: `transfer_target_name`, `transfer_target_phone_number`, `transfer_target_mobile_number`, `transfer_target_email_address`, `transfer_target_availability_start`, `transfer_target_availability_end`, `transfer_target_availability_timezone`, `transfer_target_transfer_type`, `transfer_target_transfer_number_type`, `transfer_target_id`, `transfer_target_contact_group_id`, `transfer_target_department_ids`. Set before the availability check, so they are available after **Transfer unavailable** too. Cleared and rewritten on the next transfer that resolves a contact; a custom entry sets none |
+| `transfer_target_<field>` | A transfer resolves a directory contact, directly or as the department member chosen | One variable per field of that contact: `transfer_target_name`, `transfer_target_phone_number`, `transfer_target_mobile_number`, `transfer_target_email_address`, `transfer_target_preferred_messaging_platform`, `transfer_target_availability_days`, `transfer_target_availability_timezone`, `transfer_target_use_agent_business_availability`, `transfer_target_transfer_type`, `transfer_target_transfer_number_type`, `transfer_target_id`, `transfer_target_contact_group_id`, `transfer_target_department_ids`. Set before the availability check, so they are available after **Transfer unavailable** too. Cleared and rewritten on the next transfer that resolves a contact; a custom entry sets none |
 | `contacts.<contact_id>.<field>` | Resolved on demand, nothing stored | The named field of any contact in the agent's linked directories, read from the call's directory snapshot when the text is rendered. `<field>` is one of the contact fields above, such as `mobile_number`. Usable anywhere a variable is: prompts, static lines, SMS content, Custom Function URLs and bodies, equations. The contact page has **Copy as variable** beside Phone, Mobile and Email |
 
 A `contacts.` placeholder whose contact is not in a linked directory, or whose field name is not a contact field, is left as its literal text, like any unset variable. A stored variable of the same name wins over the on-demand lookup.
@@ -73,7 +89,7 @@ A `contacts.` placeholder whose contact is not in a linked directory, or whose f
 | string | Text | The default |
 | number | Decimal number | Compares numerically |
 | integer | Whole number | Compares numerically |
-| boolean | true or false | Compare with `== true` |
+| boolean | true or false | Compare with `True` or `False`, capital first letter, or with `1` or `0` |
 | enum | One of the **Choices** | Matched case-insensitively, stored with the configured spelling; a value outside the choices is not stored |
 
 The description is a prompt to the extractor, and it is where extraction problems are fixed. A value that will be read back or sent as digits needs "digits only, exactly as the caller said them, do not reformat". A value that is optional needs a stated fallback, "if not given, use an empty string", because variables are required by default and a bare "leave blank" still makes the model produce something.
@@ -84,7 +100,7 @@ Variable names must start with a letter, underscore or hyphen and contain only l
 
 ## Response variables
 
-A [Custom Function](/build-an-agent/tools/custom-function) saves fields from the response body as variables by JSON path: `$.id`, `$.data.results[0].name`, or the dotted form `data.results.0.name`. They are stored only when the request succeeds and the path resolves, and keep the type the API returned, so a JSON number compares numerically and a JSON boolean compares as `true` or `false`. A failed request stores nothing, which is why `{{result_id}} exists` is the reliable success test.
+A [Custom Function](/build-an-agent/tools/custom-function) saves fields from the response body as variables by JSON path: `$.id`, `$.data.results[0].name`, or the dotted form `data.results.0.name`. They are stored only when the request succeeds and the path resolves, and keep the type the API returned, so a JSON number compares numerically and a JSON boolean compares as `True` or `False`. A failed request stores nothing, which is why `{{result_id}} exists` is the reliable success test.
 
 ## Missing variables
 
@@ -100,7 +116,7 @@ Two rules follow:
 
 ## Variables in equations
 
-A bare `{{variable}}` on either side resolves to the stored value with its type. `==` and `!=` compare numerically when both sides are numbers and as text otherwise, so an integer `18` equals the literal `18`. The numeric operators need both sides to parse as numbers, so an unset variable or a time written with a colon makes them false. See [Edges and conditions](/conversation-flows/edges#equation-conditions).
+A bare `{{variable}}` on either side resolves to the stored value with its type. `==` and `!=` compare numerically when both sides are numbers and as text otherwise, so an integer `18` equals the literal `18`. A true-or-false value, whether a business variable, an extracted boolean or a JSON boolean from a response, is written as `True` or `False` when compared as text: `{{is_business_closed}} is True` matches, and `true` in lower case does not. `1` and `0` also match, because a true-or-false value counts as a number. In a prompt or a static line the same value reads as `True` or `False`. The numeric operators need both sides to parse as numbers, so an unset variable or a time written with a colon makes them false. See [Edges and conditions](/conversation-flows/edges#equation-conditions).
 
 ## Examples
 
@@ -110,7 +126,15 @@ A static read-back with a phone number stored as spaced digits so it is read one
 Just to confirm: your name is {{caller_name}} and the number is {{callback_number}}. Is that correct?
 ```
 
-An hours check on a Logic Split, with **All of the conditions match**:
+An open, closed or public holiday check on a Logic Split, as three rows in this order:
+
+```text
+{{is_business_holiday}}  is  True   → Holiday Message
+{{is_business_closed}}   is  True   → After Hours
+Else                                → Greeting
+```
+
+A time-of-day check of its own on a Logic Split, with **All of the conditions match**:
 
 ```text
 {{current_hour}}  is at least   9
@@ -135,10 +159,16 @@ A prompt instruction that uses position:
 You are in the {{current_node}} step and the caller came from {{previous_node}}.
 ```
 
-A static line after a **Transfer unavailable** edge that names the person and when they are back:
+A static line after a **Transfer unavailable** edge that names the person:
 
 ```text
-{{transfer_target_name}} isn't available right now and will be back at {{transfer_target_availability_start}}. Would you like to leave a message, or shall I try someone else?
+{{transfer_target_name}} isn't available right now. Would you like to leave a message, or shall I try someone else?
+```
+
+A static line on the closed path that names today's closure:
+
+```text
+We're closed today for {{business_closure_name}}. {{business_closure_description}} Would you like to leave a message?
 ```
 
 A static SMS to the caller that includes a contact's direct number, read from the directory:
@@ -181,13 +211,20 @@ No. Only the built-ins above exist at call start; everything else comes from ext
 It was stored as digits with no spaces. Have the extraction description produce spaced digits for anything that will be spoken.
 
 **Does a single-prompt agent have variables?**
-Yes: the built-ins, the time variables, `contacts.<contact_id>.<field>`, and anything its Extract Variable and Custom Function tools save. `current_node` and `previous_node` are empty, and `transfer_attempts` and `transfer_target_*` are set only by Transfer Call nodes in a flow.
+Yes: the built-ins, the business variables, the time variables, `contacts.<contact_id>.<field>`, and anything its Extract Variable and Custom Function tools save. `current_node` and `previous_node` are empty, and `transfer_attempts` and `transfer_target_*` are set only by Transfer Call nodes in a flow.
 
 **Why does `{{transfer_target_name}}` show the previous person?**
 The latest transfer went to a custom entry, which sets no `transfer_target_*` values, so the ones from the earlier contact remain. Put people in a directory rather than custom entries if the nodes after the transfer rely on these variables.
 
+**Can the agent say when someone is back?**
+Not from a variable. `transfer_target_availability_days` holds the contact's whole week as data, not a sentence, and a contact who follows the agent's working hours has no hours of their own to read. Have the next node offer a message or another person instead.
+
+**Why does my `{{is_business_open}}` check never match?**
+The value was typed as `true`. Use `True`. And prefer `{{is_business_closed}}`: open ignores closures.
+
 ## Related
 
+- [Business hours and closures](/core-concepts/business-hours) for the settings behind the business variables
 - [Extract variable](/build-an-agent/tools/extract-dynamic-variable)
 - [Custom function](/build-an-agent/tools/custom-function)
 - [Contacts Directory](/core-concepts/contacts) for the contacts behind `contacts.` and `transfer_target_*`

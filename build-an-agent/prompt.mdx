@@ -147,7 +147,7 @@ With a timezone set:
 
 Add an IANA suffix to use a different zone for one placeholder: `{{current_hour_Australia/Perth}}`. Without a timezone on the agent, suffix-less placeholders resolve in UTC, and a placeholder naming an unknown zone is left unresolved so the mistake is visible.
 
-`{{current_hour}}` is what to compare against in an opening-hours check: it is numeric. For a flow, the reliable way to gate on hours is a branch on a numeric variable rather than a sentence in the prompt. See [Patterns](/conversation-flows/patterns).
+For an opening-hours check, set the agent's [business hours and closures](/core-concepts/business-hours) and use `{{is_business_closed}}` and `{{is_business_holiday}}`, which read as `True` or `False`. `{{current_hour}}` is numeric, for a time check of your own. For a flow, the reliable way to gate on hours is a branch on a variable rather than a sentence in the prompt. See [Patterns](/conversation-flows/patterns#open-closed-or-public-holiday).
 
 <Warning>
 When creating an agent by API, set `timezone` in a separate update after creation and read the agent back to confirm it was stored.

@@ -68,7 +68,7 @@ give it, say "No problem" and hand off by calling the transition.
 Do NOT reply with words only when handing off; the next step speaks.
 ```
 
-The start node is always a Conversation (or Sub Agent) node. It greets the caller once per call using its own instruction; the **Welcome Message** fields on the agent's Prompt settings are not used by flows.
+The start node is usually a Conversation (or Sub Agent) node, but the start marker can be wired to any node. A Logic Split as the first node routes the call before anything is said, which is how a flow sends callers to a different greeting when the [business is closed or on a public holiday](/core-concepts/business-hours#routing-on-open-closed-and-holiday). A Conversation start node greets the caller once per call using its own instruction; the **Welcome Message** fields on the agent's Prompt settings are not used by flows.
 
 ## Sub Agent
 
@@ -168,7 +168,7 @@ Transfers to a destination in its directory. The card shows **Configure transfer
 
 On entry the transfer starts immediately. A successful transfer ends the flow. Otherwise the node leaves by one of two fixed transition rows, which cannot be deleted or edited, only wired, and which no other rows can join:
 
-- **Transfer unavailable** ("Transition when the target contact is unavailable because it is outside of their availability window."): the contact, or every member of the department, is off shift. Nothing was dialled and nothing was said; the next node is told who was unavailable. An unwired row is not saved and is drawn again on load; while unwired, this outcome takes **Transfer failed**.
+- **Transfer unavailable** ("Transition when the target contact is unavailable because it is outside of their availability window."): the contact, or every member of the department, is outside their availability hours. Nothing was dialled and nothing was said; the next node is told who was unavailable. An unwired row is not saved and is drawn again on load; while unwired, this outcome takes **Transfer failed**.
 - **Transfer failed**, the else edge: declined, unanswered, voicemail, no matching entry, or skipped because the call has reached the agent's **Max Transfer Attempts**. The next node is told whether the caller has already heard the declined line. Unwired, the flow returns to the node it came from, except that the attempt limit ends the call instead.
 
 If voicemail detection is set to hang up, or to hang up after a message, the call ends at voicemail and neither transition is taken; the card shows a warning icon when that is the case.

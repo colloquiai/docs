@@ -3,7 +3,7 @@ title: "Contacts Directory"
 description: "A workspace address book of people and departments that agents transfer to and text."
 ---
 
-A Contacts Directory is a workspace-level address book: contacts (people) and departments (named teams of contacts). The API calls it a contact group. An agent is linked to one or more directories under its **Contacts** settings; from then on a Transfer Call node can put a caller through to any contact or department in those directories without a number being typed into the node, a Send SMS tool or node can text them, and any prompt or message can read a contact's details as a variable. Contacts carry an availability window, so the agent routes a caller elsewhere when the person is off shift instead of dialling, and a department rings one of its members who is on shift.
+A Contacts Directory is a workspace-level address book: contacts (people) and departments (named teams of contacts). The API calls it a contact group. An agent is linked to one or more directories under its **Contacts** settings; from then on a Transfer Call node can put a caller through to any contact or department in those directories without a number being typed into the node, a Send SMS tool or node can text them, and any prompt or message can read a contact's details as a variable. Contacts carry availability hours for each day of the week, their own or the agent's [business working hours](/core-concepts/business-hours), so the agent routes a caller elsewhere when the person is off shift instead of dialling, and a department rings one of its members who is on shift.
 
 ## Directories, contacts and departments
 
@@ -14,18 +14,18 @@ A Contacts Directory is a workspace-level address book: contacts (people) and de
 | Object | API name | What it holds |
 |---|---|---|
 | Directory | contact group | A name (up to 255 characters). Belongs to one workspace. Deleting a directory removes its contacts and departments. |
-| Contact | contact | A person: name, phone, mobile, email, an availability window, transfer settings, a description, and the departments they belong to. Lives in exactly one directory and cannot be moved. |
+| Contact | contact | A person: name, phone, mobile, email, availability hours, transfer settings, a description, and the departments they belong to. Lives in exactly one directory and cannot be moved. |
 | Department | department | A named team with a description and member contacts from the same directory. |
 
 A contact and a department are both transfer destinations. Transferring to a contact dials that person; transferring to a department dials one of its available members.
 
 ## Contact settings
 
-<Frame caption="The Add Contact dialog: Contact Information, Transfer, Departments and Availability.">
-  <img src="/images/dashboard/contacts-add-contact.png" alt="The Add Contact dialog: Contact Information, Transfer, Departments and Availability" />
+<Frame caption="The Add Contact dialog, on its Contact Information tab.">
+  <img src="/images/dashboard/contacts-add-contact.png" alt="The Add Contact dialog, on its Contact Information tab." />
 </Frame>
 
-Fields as the **Add Contact** dialog groups them.
+The **Add Contact** dialog has four tabs: **Contact Information**, **Transfer**, **Availability** and **Departments**.
 
 | Section | Setting | API field | Values | Notes |
 |---|---|---|---|---|
@@ -33,22 +33,95 @@ Fields as the **Add Contact** dialog groups them.
 | | **Phone** | `phone_number` | E.164, such as `+61340270077` | Optional |
 | | **Mobile** | `mobile_number` | E.164, such as `+61412345678` | Optional. The number SMS goes to |
 | | **Email** | `email_address` | Valid email, up to 255 characters | Optional. Available as a variable; not used by any tool |
-| **Availability** | **Start**, **End** | `availability_start`, `availability_end` | `HH:MM` | Both or neither. End may be earlier than start for an overnight window |
-| | **Timezone** | `availability_timezone` | IANA name, picked with **Select a timezone** | Required when a window is set |
+| | **Preferred messaging platform** | `preferred_messaging_platform` | `mobile_number` (**Mobile**), `email_address` (**Email**) | Optional, **Not set** until chosen. The chosen detail must exist on the contact |
 | **Transfer** | **Type** | `transfer_type` | `warm`, `cold` | Shown as **Not set** until chosen |
 | | **Number to use** | `transfer_number_type` | `phone_number`, `mobile_number` | Set together with **Type**; the chosen number must exist on the contact |
+| | **Description** | `description` | Up to 5,000 characters | Notes the model reads when deciding whether to route a caller to this contact |
+| **Availability** | **Custom** or **Agent working hours** | `use_agent_business_availability` | `false` for **Custom**, `true` for **Agent working hours** | Defaults to `false`. When `true` the contact follows the agent's business working hours and needs no hours of their own |
+| | **Edit hours** | `availability_days` | An object keyed by day, `mon` to `sun`, each holding up to two `[start, end]` ranges of `HH:MM` times | Used when the source is **Custom**. A day left out or empty is off. No hours on any day means the contact is never available |
+| | **Timezone** | `availability_timezone` | IANA name, picked with **Select a timezone** | Required when hours are set, unless every day is all day |
 | **Departments** | | `department_ids[]` | Departments in the same directory | |
-| **Description** | | `description` | Up to 5,000 characters | Notes the model reads when deciding whether to route a caller to this contact |
 
-Every detail is optional in the API; the dashboard's import insists on a phone, mobile or email per contact. The contacts table shows Name, Phone, Mobile, Email, Department, Availability (**Any time** when no window is set) and Transfer. Clicking a row opens the contact, with **Copy as variable** beside Phone, Mobile and Email for the `{{contacts.<id>.<field>}}` placeholder described under [Variables](/conversation-flows/variables#reserved-variables).
+Every detail is optional in the API; the dashboard's import insists on a phone, mobile or email per contact. The contacts table shows Name, Phone, Mobile, Email, Department, Availability and Transfer. Clicking a row opens the contact, with **Copy as variable** beside Phone, Mobile and Email for the `{{contacts.<id>.<field>}}` placeholder described under [Variables](/conversation-flows/variables#reserved-variables).
 
-### Availability windows
+### Availability
 
-A window says when the contact can accept a transferred call. It is evaluated in the contact's own timezone at the moment of the transfer, so a Sydney receptionist's 09:00 to 17:00 holds regardless of the agent's or the caller's timezone. The start minute is inside the window and the end minute is outside it. A contact with no window is available at all times.
+Availability says when a contact can accept a transferred call. It is set per day of the week on the **Availability** tab ("When this contact can accept transferred calls."), from one of two sources.
 
-An end earlier than the start is an overnight window. A night-shift supervisor with **Start** 22:00, **End** 06:00 and **Timezone** Australia/Perth is available from ten at night until six the next morning, Perth time, and unavailable during the day.
+| Source | What it means |
+|---|---|
+| **Custom** | "Define a custom working hours for this contact". The contact has hours of their own, in a timezone of their own |
+| **Agent working hours** | "Follows the agent's business working hours". The contact is available whenever the agent handling the call is inside its [business working hours](/core-concepts/business-hours) |
 
-When a transfer resolves to a contact outside their window, nothing is dialled. In a flow the Transfer Call node leaves by its **Transfer unavailable** edge, so the next node can offer a message or an alternative. See [Transfer call](/build-an-agent/tools/transfer-call#availability-and-the-unavailable-outcome).
+<Warning>
+A new contact starts on **Custom** with no hours, which means **Not available**: the agent will never transfer a call to them. Set hours, or choose **Agent working hours**, on every contact the agent should be able to reach.
+</Warning>
+
+#### Custom hours
+
+<Frame caption="Custom availability: a preview of the week, Edit hours and the timezone.">
+  <img src="/images/dashboard/contacts-availability-custom.png" alt="Custom availability: a preview of the week, Edit hours and the timezone." />
+</Frame>
+
+Click **Edit hours** to open **Availability hours** ("Switch on the days this contact takes transferred calls."). Each day, Monday to Sunday, has a switch. Switching a day on gives it 9:00 AM to 5:00 PM; change the times, use **+** to add a second range for a split day, and **×** to remove one. A day holds at most two ranges. **Done** returns to the contact, where a **Preview** shows the week; **Clear** removes every range and the timezone, leaving the contact not available. Then pick the **Timezone**; saving hours without one fails with "A timezone is required when availability times are set."
+
+<Frame caption="Availability hours: a switch for each day and up to two time ranges a day.">
+  <img src="/images/dashboard/contacts-availability-hours.png" alt="Availability hours: a switch for each day and up to two time ranges a day." />
+</Frame>
+
+The hours are read in the contact's own timezone at the moment of the transfer, so a Sydney receptionist's 9:00 AM to 5:00 PM holds regardless of the agent's or the caller's timezone. The rules for a range are the same as for business hours:
+
+- The start is inside the range and the end is outside it: 9:00 AM to 5:00 PM is available at 9:00:00 and not at 5:00:00 PM.
+- An end that is not after the start runs past midnight. A night-shift supervisor with 10:00 PM to 6:00 AM on Monday to Friday is available from ten each weeknight until six the next morning, including Saturday until 6:00 AM.
+- 12:00 AM to 12:00 AM is the whole day, shown as **All day**.
+- A day's two ranges cannot overlap ("These time ranges overlap.").
+
+A weekday team member with a late Thursday and a Saturday morning is three settings: 9:00 AM to 5:00 PM on Monday, Tuesday, Wednesday and Friday, 9:00 AM to 8:00 PM on Thursday, and 9:00 AM to 12:00 PM on Saturday.
+
+#### Agent working hours
+
+<Frame caption="Agent working hours: the contact follows each linked agent's business working hours.">
+  <img src="/images/dashboard/contacts-availability-agent.png" alt="Agent working hours: the contact follows each linked agent's business working hours." />
+</Frame>
+
+A contact on **Agent working hours** has no hours or timezone of their own. At the moment of a transfer they are available if the agent handling the call is inside its business working hours, read in the agent's timezone. The tab previews those hours for every agent linked to the directory, with the note "Times are in" and the agent's timezone.
+
+- If the directory is linked to several agents with different hours, the contact follows whichever agent is on the call.
+- If no agent is linked, the tab says "No agent uses this directory yet."
+- If an agent has no working hours, the tab warns "No agent business working hours set" and "This contact will not be available to accept calls until working hours are set."
+- The agent's [closures](/core-concepts/business-hours#adding-closures) are not applied. On a public holiday that falls on a working day the contact still counts as available, so keep holiday callers away from the Transfer Call node in the flow. See [Business hours and closures](/core-concepts/business-hours#contacts-that-follow-the-agents-working-hours).
+
+#### What the contacts table shows
+
+| Availability column | Meaning |
+|---|---|
+| **Agent business hours** | The contact follows the agent's working hours |
+| **Any time** | Custom hours of all day on all seven days |
+| A summary such as "Mon–Fri 9:00 AM – 5:00 PM · Sat 10:00 AM – 2:00 PM (Australia/Melbourne)" | Custom hours and their timezone |
+| **Not available** | Custom with no hours on any day |
+
+Contacts created before per-day hours existed were carried over unchanged in effect: a contact with a single daily window now has that window on all seven days, and a contact with no window has all day on all seven days, **Any time**.
+
+#### When a contact is unavailable
+
+When a transfer resolves to a contact outside their hours, nothing is dialled. In a flow the Transfer Call node leaves by its **Transfer unavailable** edge, so the next node can offer a message or an alternative. See [Transfer call](/build-an-agent/tools/transfer-call#availability-and-the-unavailable-outcome).
+
+### Preferred messaging platform
+
+**Preferred messaging platform** on the **Contact Information** tab records "How to reach this contact when they are not available for a call transfer.": **Mobile** or **Email**. It is a preference the flow reads, not an action: nothing is sent on its own. Choosing one the contact does not have fails with "Preferred messaging platform is set to mobile number, but the contact has no mobile number."
+
+After a transfer resolves a contact the value is available as `{{transfer_target_preferred_messaging_platform}}`, holding `mobile_number` or `email_address`, or empty when not set. Branch on it after a **Transfer unavailable** edge so each person is told about the call the way they asked to be:
+
+```text
+Transfer to Contact
+  Transfer unavailable → Take a Message (conversation) → Extract Message
+      → Notify Channel (logic split)
+          ├─ {{transfer_target_preferred_messaging_platform}} is mobile_number → Send SMS to {{transfer_target_mobile_number}}
+          ├─ {{transfer_target_preferred_messaging_platform}} is email_address → Custom Function that emails {{transfer_target_email_address}}
+          └─ Else → Send SMS to the office mobile
+```
+
+Colloqui has no built-in email tool, so the email branch is a [Custom Function](/build-an-agent/tools/custom-function) calling your own mail service.
 
 ### Transfer settings per contact
 
@@ -70,7 +143,7 @@ The model chooses a destination by matching what the caller asked for against ea
 
 The **Add Department** dialog takes a **Name** (placeholder "e.g. Sales"), a **Description** ("Describe what this department handles so the agent knows when to route callers here.") and **Members** ("Select contacts..."). The departments table lists each department with its description and member names, or **No members**.
 
-When a transfer goes to a department, only members inside their availability window are candidates. Each is dialled on their own **Number to use** with their own **Type** (phone number and cold when unset), and one candidate is chosen at random per attempt. A department with no available member is unavailable, exactly like a contact outside their window. The department's description is the routing hint the model reads for it. A text to a department goes to every member's mobile, on shift or not; see [Send SMS](/build-an-agent/tools/send-sms#sending-to-contacts-and-departments).
+When a transfer goes to a department, only members who are available at that moment are candidates. Each is dialled on their own **Number to use** with their own **Type** (phone number and cold when unset), and one candidate is chosen at random per attempt. A department with no available member is unavailable, exactly like a contact outside their hours. The department's description is the routing hint the model reads for it. A text to a department goes to every member's mobile, on shift or not; see [Send SMS](/build-an-agent/tools/send-sms#sending-to-contacts-and-departments).
 
 ## Creating a directory
 
@@ -88,7 +161,7 @@ When a transfer goes to a department, only members inside their availability win
     <Frame caption="Add Department: name, description and members.">
       <img src="/images/dashboard/contacts-add-department.png" alt="Add Department: name, description and members" />
     </Frame>
-    On the **Department** tab, **Add Department** for each team first, so you can pick them when you add contacts and a CSV import can assign memberships by name. Then on the **Contacts** tab, **Add Contact** and fill in the sections above. Give anyone who should not be dialled around the clock a window, and set **Transfer** on anyone whose mobile should be dialled or who should be briefed first.
+    On the **Department** tab, **Add Department** for each team first, so you can pick them when you add contacts and a CSV import can assign memberships by name. Then on the **Contacts** tab, **Add Contact** and fill in the sections above. Set **Availability** on every contact, since one with no hours is never dialled, and set **Transfer** on anyone whose mobile should be dialled or who should be briefed first.
   </Step>
   <Step title="Link it to an agent">
     The directory shows **Used by** and the agents linked to it, or "Not used by any agent yet. Link it from an agent's Contacts settings." Linking is done on the agent, as described below.
@@ -103,14 +176,20 @@ When a transfer goes to a department, only members inside their availability win
 
 Both tabs have **Import CSV** and **Export CSV**. Import takes a `.csv` or `.txt` file of at most 5 MB and 1,000 rows under a header row that must include `name`; unrecognised columns are ignored. A row whose name matches an existing contact or department updates it; any other row creates one. Every row is validated with the dialog's rules and nothing is written unless all pass, so a file is either fully imported or not at all. Errors are listed per row, up to 20.
 
-Contacts columns: `name`, `phone_number`, `mobile_number`, `email_address`, `availability_start`, `availability_end`, `availability_timezone`, `transfer_type`, `transfer_number_type`, `description`, plus an optional `department` column holding one department name per line inside the cell. Department names must already exist; unknown names are skipped with a warning and the contact is still imported.
+Contacts columns: `name`, `phone_number`, `mobile_number`, `email_address`, `preferred_messaging_platform` (`mobile_number` or `email_address`), `availability_days`, `availability_timezone`, `transfer_type`, `transfer_number_type`, `description`, plus an optional `department` column holding one department name per line inside the cell. Department names must already exist; unknown names are skipped with a warning and the contact is still imported.
 
 ```csv
-name,phone_number,mobile_number,email_address,availability_start,availability_end,availability_timezone,transfer_type,transfer_number_type,description,department
-Jane Citizen,+61340270077,+61412345678,jane@example.com,09:00,17:00,Australia/Melbourne,warm,phone_number,Handles billing enquiries,"Sales
+name,phone_number,mobile_number,email_address,availability_days,availability_timezone,transfer_type,transfer_number_type,description,department
+Jane Citizen,+61340270077,+61412345678,jane@example.com,mon 09:00-17:00; tue 09:00-17:00; wed 09:00-17:00; thu 09:00-12:30 13:30-20:00; fri 09:00-17:00,Australia/Melbourne,warm,phone_number,Handles billing enquiries,"Sales
 Support"
-Sam Nguyen,,+61400000002,,22:00,06:00,Australia/Perth,cold,mobile_number,Night-shift supervisor,Support
+Sam Nguyen,,+61400000002,,mon 22:00-06:00; tue 22:00-06:00; wed 22:00-06:00; thu 22:00-06:00; fri 22:00-06:00,Australia/Perth,cold,mobile_number,Night-shift supervisor,Support
 ```
+
+The `availability_days` cell holds the whole week: each day as its three-letter name followed by one or two `start-end` ranges in 24-hour `HH:MM`, with days separated by semicolons. Days left out are off. A cell that does not follow the layout fails the row with "Availability days could not be read. Write them like: mon 09:00-17:00 18:00-19:00; tue 09:00-17:00". A new contact imported with no `availability_days` has no hours and is **Not available**.
+
+<Note>
+The file has no column for **Agent working hours**. Import cannot switch a contact to follow the agent's hours and export does not show which contacts do; set it in the contact dialog or with `use_agent_business_availability` by API.
+</Note>
 
 On an update, an empty cell keeps the current value and a cell holding only `-` clears it, so a file can change one column without touching the rest. A new contact takes every cell as written. The departments file has `name` and `description`; memberships are set only through the `department` column of the contacts file. Export writes the same columns the importer reads, so the way to edit in bulk is export, change, import.
 
@@ -171,8 +250,13 @@ curl -X POST https://dashboard.colloqui.ai/api/v1/contact-groups/{group_id}/cont
     "name": "Jane Citizen",
     "phone_number": "+61340270077",
     "mobile_number": "+61412345678",
-    "availability_start": "09:00",
-    "availability_end": "17:00",
+    "availability_days": {
+      "mon": [["09:00", "17:00"]],
+      "tue": [["09:00", "17:00"]],
+      "wed": [["09:00", "17:00"]],
+      "thu": [["09:00", "12:30"], ["13:30", "20:00"]],
+      "fri": [["09:00", "17:00"]]
+    },
     "availability_timezone": "Australia/Melbourne",
     "transfer_type": "warm",
     "transfer_number_type": "phone_number",
@@ -181,7 +265,7 @@ curl -X POST https://dashboard.colloqui.ai/api/v1/contact-groups/{group_id}/cont
   }'
 ```
 
-A contact comes back with its fields, `contact_group_id`, `department_ids[]` and timestamps; a department with `contact_ids[]`; a directory with `agent_ids[]` of the agents linked to it. Membership can be set from either side, `department_ids` on a contact or `contact_ids` on a department, and the ids must belong to the same directory. Updates are partial: a field you omit is unchanged.
+A contact comes back with its fields, `contact_group_id`, `department_ids[]` and timestamps; a department with `contact_ids[]`; a directory with `agent_ids[]` of the agents linked to it. Membership can be set from either side, `department_ids` on a contact or `contact_ids` on a department, and the ids must belong to the same directory. Updates are partial: a field you omit is unchanged. `availability_days` is the exception within itself: sending it replaces the whole week, so include every day that should stay on. To have a contact follow the agent's working hours instead, send `"use_agent_business_availability": true`; `availability_days` and `availability_timezone` can then be left out.
 
 Link directories to an agent with `contacts_config` on [Update Agent](/api-reference/agents/update). `group_ids` replaces the list and must name directories in the agent's workspace; `max_transfer_attempts` is 1 to 10, or `null` for the default of 2.
 
@@ -198,10 +282,10 @@ Link directories to an agent with `contacts_config` on [Update Agent](/api-refer
 
 <AccordionGroup>
   <Accordion title="The agent transferred to someone who had gone home">
-    The contact has no availability window, so they count as available at all times. Set **Start**, **End** and **Timezone** on the contact, and check the timezone: a window entered in the wrong zone is off by hours.
+    Check the contact's **Availability**. **Any time** means all day, every day. **Agent business hours** follows the agent's working hours, which may run later than this person's day, and takes no account of closures. Give the contact **Custom** hours and check the timezone: hours entered in the wrong zone are off by hours.
   </Accordion>
   <Accordion title="The agent said nobody was available when someone was">
-    For a department, at least one member must have a window that covers now, or no window at all. For a contact, confirm the window is in their own timezone, and remember an end earlier than the start means overnight.
+    A contact showing **Not available** has no hours and is never dialled; this is how every new contact starts. A contact on **Agent business hours** is unavailable whenever the agent has no working hours set or the call is outside them. For a department, at least one member must be available at that moment. For custom hours, confirm they are in the contact's own timezone, and remember an end earlier than the start runs past midnight.
   </Accordion>
   <Accordion title="Why does my single-prompt agent ignore the directory?">
     The Transfer Call tool on a single-prompt agent dials only the entries typed into it. Directory contacts and departments are destinations for Transfer Call nodes in a conversation flow. SMS to contacts and the `contacts.` variables work on both agent types.
@@ -213,6 +297,7 @@ Link directories to an agent with `contacts_config` on [Update Agent](/api-refer
 
 ## Related
 
+- [Business hours and closures](/core-concepts/business-hours) for the working hours a contact can follow
 - [Transfer call](/build-an-agent/tools/transfer-call) for how a directory becomes the node's destinations
 - [Send SMS](/build-an-agent/tools/send-sms) for texting contacts and departments
 - [Variables](/conversation-flows/variables) for `transfer_target_*` and `contacts.<id>.<field>`

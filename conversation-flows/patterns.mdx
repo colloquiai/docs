@@ -84,24 +84,45 @@ Then branch on `{{caller_name}} exists` before any static line that would speak 
 
 **Anti-pattern.** Topic nodes that transition to the start node, which re-greets.
 
+### Open, closed or public holiday
+
+**Problem.** The opening hours live in a prompt, so the agent misjudges them, somebody has to edit and republish the agent before every public holiday, and the one time they forget, callers are told the office is open.
+
+**Shape.** The hours and the closure dates are set once under [Business availability](/core-concepts/business-hours), and a Logic Split at the front of the flow routes on the variables they produce. Three rows, in this order.
+
+```text
+Start
+  → Check Business Status (logic split)
+      ├─ {{is_business_holiday}} is True → Holiday Message (static, names {{business_closure_name}})
+      ├─ {{is_business_closed}}  is True → After Hours (static: "we're closed right now, can I take a message?")
+      └─ Else                             → Greeting (open)
+```
+
+The holiday row goes first because both are true on a public holiday. The value is `True` with a capital first letter. Adding next month's holiday is then a closure in the dashboard, live at once, with no change to the flow and nothing to publish.
+
+**Anti-pattern.** Routing on `{{is_business_open}}`, which ignores closures and sends holiday callers down the open path. Comparing with `true` in lower case, which never matches. Hours written into the global prompt.
+
 ### Time-gated transfer
 
 **Problem.** An agent transfers after hours because the caller insisted, or refuses during hours because it misjudged the time.
 
-**Shape.** A Logic Split decides open or closed with equations on `{{current_hour}}`, and the closed path is structurally unable to reach the Transfer Call node. The only edge into the transfer comes from the open branch. The transfer node is not global.
+**Shape.** A Logic Split decides open or closed with equations on the business variables, and the closed path is structurally unable to reach the Transfer Call node. The only edge into the transfer comes from the open branch. The transfer node is not global.
 
 ```text
 Caller asks for a person
   → Check Hours (logic split)
-      ├─ {{current_hour}} >= 9 && {{current_hour}} < 17 → Transfer to Reception
-      │       Transfer failed → Take a Message
-      └─ Else → Closed (static: "we're closed until 9 tomorrow, can I take a message?")
-                  → After User Responds → Route After Closed
+      ├─ {{is_business_closed}} is True → Closed (static: "we're closed right now, can I take a message?")
+      │                                     → After User Responds → Route After Closed
+      └─ Else → Transfer to Reception
+                  Transfer unavailable → Take a Message
+                  Transfer failed      → Take a Message
 ```
 
-Keep the hours in the equation, in the closed line and in the knowledge base identical, and change all three together. A prompt rule can be argued with; a missing edge cannot.
+Two checks are at work and they do different jobs. The Logic Split uses the business status from the start of the call and covers closures. The Transfer Call node then checks the chosen contact's own availability at the moment of the transfer and leaves by **Transfer unavailable** when they are off shift. Keep both: contact availability does not know about closures, and the business variables do not know about one person's roster. On a long call that may run past closing time, add a `{{current_hour}}` row to the split, since that is read at that moment.
 
-**Anti-pattern.** "Only transfer between 9 and 5" in the global prompt; a global Transfer Call node.
+A prompt rule can be argued with; a missing edge cannot.
+
+**Anti-pattern.** "Only transfer between 9 and 5" in the global prompt; a global Transfer Call node; relying on contact availability alone to stop transfers on a public holiday.
 
 ### Only End Call says goodbye
 

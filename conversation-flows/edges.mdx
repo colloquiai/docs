@@ -14,7 +14,7 @@ An edge is a transition from one node to another with a condition that says when
 | Kind | Judged by | Use for |
 |---|---|---|
 | Prompt | The model, from the caller's latest message or a node's result | Intent: "Caller asks about opening hours" |
-| Equation | Code, from variable values | Known values: `{{booking_id}} exists`, `{{current_hour}} >= 17` |
+| Equation | Code, from variable values | Known values: `{{booking_id}} exists`, `{{is_business_closed}} is True`, `{{current_hour}} >= 17` |
 | Else | Nobody; it is the fallback | Everything that matched nothing above |
 
 ### Prompt conditions
@@ -52,6 +52,10 @@ The left side is usually a variable. Either side may also be a literal, and a li
 
 Numeric literals are plain digits. Compare times as `0900` and `1730`, not `09:00`: a literal with a colon does not parse as a number, so the comparison is silently false and the call takes whatever path is left, usually "closed".
 
+A true-or-false variable is compared with `True` or `False`, written with a capital first letter. This covers the business variables `{{is_business_open}}`, `{{is_business_closed}}` and `{{is_business_holiday}}`, extracted booleans and JSON booleans from a Custom Function. `true` in lower case is compared as text and never matches, so the call silently takes whatever row is left. `1` and `0` also match. **exists** is no test of a true-or-false variable: `False` is a value, so it exists.
+
+To branch on opening hours, test `{{is_business_holiday}} is True`, then `{{is_business_closed}} is True`, and let **Else** be the open path. See [Business hours and closures](/core-concepts/business-hours#routing-on-open-closed-and-holiday).
+
 Use `exists` to branch on whether an API call succeeded: a returned id exists on success and not on failure, and you do not have to guess a status string.
 
 ### Else
@@ -66,7 +70,7 @@ On a speaking node, Else is offered to the model as the catch-all transition, de
 
 A fixed transition is predefined by its type: it has no prompt to write and no equation to edit, and the card draws it as a row you can only wire to a destination. There is one, `transfer_unavailable`, and it exists only on a Transfer Call node, which shows it as **Transfer unavailable** with the explanation "Transition when the target contact is unavailable because it is outside of their availability window."
 
-It fires when the transfer resolved to a contact from a linked [Contacts Directory](/core-concepts/contacts) who is outside their availability window, or to a department none of whose members is inside theirs. Nothing was dialled and nothing was said; the destination node is told who was unavailable and that the caller has not been told, so it decides what to say. When the row is not wired, an unavailable destination takes the node's **Transfer failed** else edge instead.
+It fires when the transfer resolved to a contact from a linked [Contacts Directory](/core-concepts/contacts) who is outside their availability hours, or to a department none of whose members is available. Nothing was dialled and nothing was said; the destination node is told who was unavailable and that the caller has not been told, so it decides what to say. When the row is not wired, an unavailable destination takes the node's **Transfer failed** else edge instead.
 
 Validation keeps it in its place. Only a Transfer Call node may carry one ("Only a transfer_call node may carry a transfer_unavailable transition."), a node may carry at most one ("A transfer_call node may carry at most one transfer_unavailable transition."), and a stored one must have a `destination_node_id`; the editor drops an unwired row on save and draws it again on load, so by API either send it wired or leave it out. Its condition is `{"type": "transfer_unavailable"}` with no other fields.
 

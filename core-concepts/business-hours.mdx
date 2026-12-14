@@ -1,0 +1,304 @@
+---
+title: "Business hours and closures"
+description: "Tell an agent when the business is open, closed or on a public holiday, and route calls on it."
+---
+
+Business availability is two things kept on an agent: the **working hours** of a normal week, and **closures**, the dates the business is shut whatever the week says. At the start of every call the agent works out whether the business is open, closed or on a public holiday and publishes the answer as variables. A flow branches on them with equation conditions, a prompt reads them as text, and a contact can follow the agent's working hours instead of keeping hours of their own.
+
+A dental practice open 08:30 to 17:30 on weekdays, shut for lunch from 12:30 to 13:30, and closed on Christmas Day needs one weekly schedule and one closure. No prompt has to carry the hours and nothing has to be republished when next month's public holiday is added.
+
+## What you set
+
+| Part | Where | What it holds |
+|---|---|---|
+| Working hours | **Agent Settings** → **Business availability** → **Working hours** | For each day of the week, off, or one or two time ranges |
+| Closures | **Agent Settings** → **Business availability** → **Closures** | Dated closures: a name, a type, a first and last day, a description |
+| Timezone | **Agent Settings** → **Timezone** | The zone the hours and the closure dates are read in |
+
+Hours and closure dates are read in the [agent's timezone](/core-concepts/agents#timezone). An agent with no timezone reads them in UTC.
+
+## Setting working hours
+
+<Steps>
+  <Step title="Set the agent's timezone first">
+    Under **Agent Settings**, choose a **Timezone** and **Save** the agent. Hours cannot be saved without one, and the check uses the timezone the agent was last saved with, not an unsaved choice. Without it the save fails with "A timezone is required when business hours are set. Set the agent's timezone and save the agent first."
+  </Step>
+  <Step title="Open Business availability">
+    <Frame caption="Business availability under Agent Settings, below the timezone.">
+      <img src="/images/dashboard/business-availability-panel.png" alt="Business availability under Agent Settings, below the timezone." />
+    </Frame>
+    Still under **Agent Settings**, **Business availability** shows the current week, one row per day with its hours or **Off**, or **Not set** when no day has hours. Click **Configure availability & closure**. The dialog opens on **Working hours**.
+  </Step>
+  <Step title="Switch on the days the business is open">
+    <Frame caption="Working hours: a switch for each day and up to two time ranges a day.">
+      <img src="/images/dashboard/business-availability-hours.png" alt="Working hours: a switch for each day and up to two time ranges a day." />
+    </Frame>
+    Each day has a switch. Switching a day on gives it 9:00 AM to 5:00 PM; change the start and end as needed. The **+** beside a range adds a second one for the same day, starting where the first ends, for a day with a lunch break or a split shift. A day holds at most two ranges, and the **×** removes one.
+  </Step>
+  <Step title="Save and confirm">
+    Click **Save**. A confirmation, **Save the business hours?**, warns that the change is live at once; **Confirm** to apply. The dialog shows **Unsaved changes** until you do.
+  </Step>
+</Steps>
+
+### How a time range is read
+
+| Rule | Detail |
+|---|---|
+| The start is inside, the end is outside | 9:00 AM to 5:00 PM is open at 9:00:00 and closed at 5:00:00 PM. The dialog says "The end time is exclusive." |
+| An end that is not after the start runs past midnight | 10:00 PM to 6:00 AM on Friday covers Friday night and Saturday until 6:00 AM, even when Saturday itself is off. The range belongs to the day it starts on. |
+| 12:00 AM to 12:00 AM is the whole day | Shown as **All day**. |
+| A day's two ranges cannot overlap | They are compared on the 24-hour clock, so the part of a range that runs past midnight counts against the same day's morning: 11:00 AM to 5:00 PM overlaps 6:00 PM to 11:30 AM. The day shows "These time ranges overlap." |
+| Both times are required | A range with a blank time shows "Enter a start and an end time." |
+
+Open all day on all seven days is "always open" and is the one schedule that can be saved without a timezone.
+
+<Warning>
+An agent with no working hours on any day is never open. `is_business_open` is false and `is_business_closed` is true on every call, and every contact set to follow the agent's working hours is unavailable. If a flow routes on these variables, set the hours before publishing it.
+</Warning>
+
+## Adding closures
+
+A closure is a run of whole calendar days, from the first day to the last day inclusive, on which the business is closed regardless of the working hours. There are no part-day closures: for a half day, change that weekday's hours for the week, or branch on `{{current_hour}}` as well.
+
+<Steps>
+  <Step title="Open the Closures tab">
+    <Frame caption="Closures, with upcoming and past dates and a badge for the type.">
+      <img src="/images/dashboard/business-availability-closures.png" alt="Closures, with upcoming and past dates and a badge for the type." />
+    </Frame>
+    In the **Business availability** dialog choose **Closures**. Closures are listed under **Upcoming**, which includes one in progress, earliest first, and **Past**, most recent first, each tab with its count.
+  </Step>
+  <Step title="Add closure">
+    <Frame caption="Adding a closure: name, type, first and last day, and a description.">
+      <img src="/images/dashboard/business-availability-add-closure.png" alt="Adding a closure: name, type, first and last day, and a description." />
+    </Frame>
+    Click **Add closure** and fill in the form.
+  </Step>
+  <Step title="Confirm">
+    Click **Add closure**, then **Confirm** on **Add this closure?**. It is live at once.
+  </Step>
+</Steps>
+
+| Field | API field | Values | Notes |
+|---|---|---|---|
+| **Name** | `name` | Optional, up to 255 characters | Listed as **Untitled** when blank. Available to the flow as `business_closure_name`, so use the name a caller would recognise: "Christmas Day" |
+| **Type** | `type` | **Public holiday** (`holiday`) or **Other closure** (`normal`) | Decides whether `is_business_holiday` is true. New closures default to **Public holiday** |
+| **First day** | `start_date` | A date | Required |
+| **Last day** | `end_date` | A date, not before the first day | Required. Follows the first day until you change it, since most closures are one day |
+| **Description** | `description` | Optional, up to 1,000 characters | Available as `business_closure_description`. A good place for what the agent should tell callers: "We reopen on Monday 4 January" |
+
+The form states the rule: "The business is closed for the whole of both days and every day between them." The pencil edits a closure and the bin removes it, each after a confirmation. Past closures stay listed and can be edited or removed, but have no effect on calls.
+
+Closures are per agent. Two agents for the same business each need the closure, and there is no built-in list of public holidays; add the ones your region observes.
+
+## Changes are live at once
+
+Business availability is not part of the agent's versioned configuration. Every save in the dialog says so before you confirm: "This change is saved right away and is live at once. The agent does not need to be saved or published."
+
+- Saving hours or a closure does not take the agent back to draft and needs no **Save** or **Publish**.
+- There is no draft of business availability and no way to stage a change. What you save is what the published agent uses on its next call.
+- Each call reads the business availability when it starts. A change applies to the next call, not to calls in progress.
+- [Restoring a version](/versioning/overview) leaves hours and closures as they are now. [Duplicating an agent](/core-concepts/agents#duplicating-an-agent) copies the hours and the closures that have not ended.
+- The timezone is different: it is part of the agent's saved configuration, so a timezone change follows **Save** and **Publish** like any other setting.
+
+## The variables a call gets
+
+Three true-or-false variables are set when the call starts.
+
+| Variable | True when |
+|---|---|
+| `is_business_open` | The moment the call started is inside the working hours for that day |
+| `is_business_closed` | The call started outside the working hours, **or** today is inside any closure |
+| `is_business_holiday` | Today is inside a closure of type **Public holiday** |
+
+`is_business_open` looks at the working hours alone and knows nothing about closures. `is_business_closed` is the one that accounts for both.
+
+| Situation | `is_business_open` | `is_business_closed` | `is_business_holiday` |
+|---|---|---|---|
+| Inside working hours, no closure | True | False | False |
+| Outside working hours, no closure | False | True | False |
+| Inside working hours, on an **Other closure** | True | True | False |
+| Inside working hours, on a **Public holiday** | True | True | True |
+| Outside working hours, on a **Public holiday** | False | True | True |
+| No working hours set | False | True | As the closures say |
+
+<Warning>
+On a closure that falls inside normal hours, `is_business_open` and `is_business_closed` are both true. Never route on `is_business_open` alone. Test `is_business_holiday` first if holidays get their own message, then `is_business_closed`, and let **Else** be the open path.
+</Warning>
+
+When today is inside a closure, its details are published too. When it is not, all five are empty.
+
+| Variable | Value |
+|---|---|
+| `business_closure_name` | The closure's **Name**, or empty when it has none |
+| `business_closure_description` | The closure's **Description**, or empty |
+| `business_closure_start_date` | The **First day**, as `2026-12-25` |
+| `business_closure_end_date` | The **Last day**, as `2027-01-03` |
+| `business_closure_type` | `holiday` or `normal` |
+
+If more than one closure covers today, the details are those of a **Public holiday** when there is one, so they agree with `is_business_holiday`; otherwise those of the closure that starts earliest.
+
+Three things to know about all eight:
+
+- **They are a snapshot of the start of the call.** A call that starts at 4:58 PM with a 5:00 PM close is still "open" at 5:05 PM. For a decision that must use the time at that moment, such as a transfer late in a long call, compare [`{{current_hour}}`](/conversation-flows/variables#time-variables), which is computed when it is read. Contact availability is also checked at the moment of the transfer, not at the start of the call.
+- **They exist on every agent.** Single-prompt and conversation-flow agents both get them, whether or not any hours are set.
+- **They are reserved.** Do not extract into them or save an API response under these names; doing so overwrites the value for the rest of the call.
+
+## Routing on open, closed and holiday
+
+In a conversation flow, branch with [equation conditions](/conversation-flows/edges#equation-conditions) on a Logic Split.
+
+```text
+Start
+  → Check Business Status (logic split)
+      ├─ {{is_business_holiday}} is True → Holiday Message
+      ├─ {{is_business_closed}}  is True → After Hours
+      └─ Else                             → Greeting (open)
+```
+
+The Logic Split can be the first node of the flow: wire the start marker to it and the status is decided before anything is said, so each path speaks its own greeting.
+
+Equations are evaluated top to bottom and the first match wins, so the holiday row sits above the closed row; on a public holiday both are true.
+
+<Warning>
+Type the value as `True` or `False`, with a capital first letter. The comparison is by exact text, and `true` in lower case never matches, which sends every call down **Else**. `1` and `0` also work. Do not use **exists** on the three `is_business_*` variables: they always have a value, so **exists** is always true.
+</Warning>
+
+To branch on whether there is a closure today without caring about its type, use `{{business_closure_type}} exists`. Prefer it to the name, which may be blank.
+
+The closure details make one static line serve every closure:
+
+```text
+Thanks for calling Bright Smile Dental. We're closed today for {{business_closure_name}}. {{business_closure_description}} Would you like to leave a message?
+```
+
+With a **Name** of "Christmas Day" and a **Description** of "We reopen on Monday the 4th of January." the caller hears both. A closure with no name leaves a gap in that sentence, so either name every closure or put a Logic Split on `{{business_closure_name}} exists` in front of the line with a variant that leaves the name out.
+
+In a prompt, the variables are substituted as text when the node is entered, as `True` or `False`:
+
+```text
+Business status for this call: open={{is_business_open}}, closed={{is_business_closed}}, public holiday={{is_business_holiday}}.
+If closed is True, do not offer to put the caller through to anyone. Take a message instead.
+```
+
+A prompt rule can be argued with by a persistent caller; a missing edge cannot. Use the prompt form on a single-prompt agent, and equation conditions wherever a flow lets you. See [Patterns](/conversation-flows/patterns#open-closed-or-public-holiday).
+
+## Contacts that follow the agent's working hours
+
+A contact in a [Contacts Directory](/core-concepts/contacts) has an **Availability** setting with two sources: **Custom**, hours of their own, or **Agent working hours**. A contact on **Agent working hours** is available for a transfer whenever the moment of the transfer is inside the working hours of the agent handling the call, read in that agent's timezone. Change the agent's hours and every such contact follows.
+
+Four consequences:
+
+- **Closures do not apply to contacts.** Only the weekly working hours are followed. On a public holiday that falls on a normal working day, a contact on **Agent working hours** still counts as available and a transfer will dial them. Keep the closed path of the flow away from the Transfer Call node; do not rely on contact availability to stop holiday transfers.
+- **No working hours means never available.** If the agent has none set, the contact's dialog shows "No agent business working hours set" and "This contact will not be available to accept calls until working hours are set."
+- **One directory, several agents.** A directory can be linked to more than one agent. The contact follows whichever agent is handling the call, so the same person can be available to one agent and not another. The contact's dialog previews the hours of each linked agent.
+- **Checked at transfer time.** Unlike the `is_business_*` variables, a contact's availability is checked when the transfer is attempted, so a transfer at 5:05 PM against a 5:00 PM close is not dialled even though the call started "open".
+
+## By API
+
+Working hours and closures have their own endpoints, apart from Update Agent. Like the dashboard, a change made through them is live at once and does not take the agent back to draft.
+
+| Action | Endpoint |
+|---|---|
+| [Show hours and upcoming closures](/api-reference/agent-business-config/show) | `GET /api/v1/agents/{agent_id}/business-config` |
+| [Update hours](/api-reference/agent-business-config/update) | `PUT` or `PATCH /api/v1/agents/{agent_id}/business-config` |
+| [List closures](/api-reference/agent-closures/list) | `GET /api/v1/agents/{agent_id}/closures` (add `?include_past=true` for those that have ended) |
+| [Create a closure](/api-reference/agent-closures/create) | `POST /api/v1/agents/{agent_id}/closures` |
+| [Show](/api-reference/agent-closures/show), [update](/api-reference/agent-closures/update), [delete](/api-reference/agent-closures/delete) a closure | `GET`, `PUT` or `PATCH`, `DELETE /api/v1/agents/{agent_id}/closures/{closure_id}` |
+
+Hours are an object keyed by day, `mon` to `sun`, each holding up to two `[start, end]` pairs of 24-hour `HH:MM` times. A day left out or sent as an empty list is off. `null` clears the hours altogether.
+
+```bash
+curl -X PUT https://dashboard.colloqui.ai/api/v1/agents/{agent_id}/business-config \
+  -H "Authorization: Bearer $COLLOQUI_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "availability_days": {
+      "mon": [["08:30", "12:30"], ["13:30", "17:30"]],
+      "tue": [["08:30", "12:30"], ["13:30", "17:30"]],
+      "wed": [["08:30", "12:30"], ["13:30", "17:30"]],
+      "thu": [["08:30", "12:30"], ["13:30", "19:00"]],
+      "fri": [["08:30", "16:00"]]
+    }
+  }'
+```
+
+The response carries the full week and the closures that have not ended, earliest first:
+
+```json
+{
+  "data": {
+    "availability_days": {
+      "mon": [["08:30", "12:30"], ["13:30", "17:30"]],
+      "tue": [["08:30", "12:30"], ["13:30", "17:30"]],
+      "wed": [["08:30", "12:30"], ["13:30", "17:30"]],
+      "thu": [["08:30", "12:30"], ["13:30", "19:00"]],
+      "fri": [["08:30", "16:00"]],
+      "sat": [],
+      "sun": []
+    },
+    "closures": []
+  }
+}
+```
+
+Create a closure with its dates as `YYYY-MM-DD` in the agent's timezone. `start_date`, `end_date` and `type` are required; `end_date` may equal `start_date` for a single day and may not be earlier.
+
+```bash
+curl -X POST https://dashboard.colloqui.ai/api/v1/agents/{agent_id}/closures \
+  -H "Authorization: Bearer $COLLOQUI_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "name": "Christmas Day",
+    "type": "holiday",
+    "start_date": "2026-12-25",
+    "end_date": "2026-12-25",
+    "description": "We reopen on Monday the 4th of January."
+  }'
+```
+
+A closure comes back with its `id`, `name`, `description`, `start_date`, `end_date` and `type`. Updates are partial: send only the fields that change, and `null` clears `name` or `description`.
+
+`business_config.availability_days` is also accepted on [Create Agent](/api-reference/agents/create) and [Update Agent](/api-reference/agents/update), in the same shape; on create, send `timezone` in the same request. Closures are not accepted there; use the closures endpoints. [Show Agent](/api-reference/agents/show) returns `business_config` with the hours and the closures that have not ended, and `?include_past_closures=true` adds the ended ones.
+
+| Error | Cause |
+|---|---|
+| "A timezone is required when business hours are set. Set the agent's timezone and save the agent first." | The agent has no saved timezone and the schedule is anything other than open all day, every day. Create and Update Agent return the first sentence only |
+| "Availability days must be any of mon, tue, wed, thu, fri, sat, sun." | A key that is not a day |
+| "Each availability time range needs a start and an end in HH:MM format." | A range that is not a pair of `HH:MM` times, such as `"9:00"` or `"09:00:00"` |
+| "A day may have at most 2 availability time ranges." | Three or more ranges on one day |
+| "The availability time ranges on Monday overlap." | Two ranges on that day cover the same time |
+| "The end date field must be a date after or equal to start date." | A closure that ends before it starts |
+
+## FAQ
+
+<AccordionGroup>
+  <Accordion title="Every call takes the closed path, even during the day">
+    In order of likelihood: no working hours are set, so the agent is never open; the agent's timezone is wrong, so the hours are being read hours out; today is inside a closure, which closes the whole day; or the equation compares with `true` in lower case and is falling through to an **Else** that happens to be the closed path.
+  </Accordion>
+  <Accordion title="Every call takes the open path, even at night">
+    The equation value is `true` or `yes` instead of `True`, so the closed and holiday rows never match and **Else** is the open path. Change the value to `True`.
+  </Accordion>
+  <Accordion title="We were closed for a public holiday and the agent still transferred calls">
+    Either the flow routes on `is_business_open`, which ignores closures, or the contacts follow **Agent working hours**, which also ignore closures. Route on `is_business_holiday` and `is_business_closed`, and make sure the only way into the Transfer Call node is from the open branch.
+  </Accordion>
+  <Accordion title="I changed the hours but the agent still shows as published. Do I need to publish?">
+    No. Hours and closures are saved on their own and are live on the next call. The agent's status and versions do not change.
+  </Accordion>
+  <Accordion title="Can I close for half a day?">
+    Not with a closure, which is always whole days. Change that weekday's hours for the week and change them back, or add a `{{current_hour}}` condition to the flow for that date.
+  </Accordion>
+  <Accordion title="Can the business be open past midnight?">
+    Yes. Give the day a range whose end is earlier than its start, such as 6:00 PM to 2:00 AM on Friday. It covers Friday evening and Saturday until 2:00 AM. For 24 hours, use 12:00 AM to 12:00 AM.
+  </Accordion>
+  <Accordion title="Does a closure change when my contacts are available?">
+    No. Contact availability comes from the contact's own hours or the agent's weekly working hours. Closures only set the `is_business_*` and `business_closure_*` variables.
+  </Accordion>
+</AccordionGroup>
+
+## Related
+
+- [Agents](/core-concepts/agents#timezone) for the timezone the hours are read in
+- [Contacts Directory](/core-concepts/contacts#availability) for per-contact hours and the **Agent working hours** option
+- [Variables](/conversation-flows/variables#business-variables) for the full list of built-in variables
+- [Edges and conditions](/conversation-flows/edges#equation-conditions) for equation conditions
+- [Patterns](/conversation-flows/patterns#open-closed-or-public-holiday) for the open, closed and holiday flow shape

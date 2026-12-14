@@ -29,6 +29,7 @@
               "core-concepts/tools",
               "core-concepts/knowledge-bases",
               "core-concepts/contacts",
+              "core-concepts/business-hours",
               "core-concepts/numbers",
               "core-concepts/prompt-engineering",
               "core-concepts/prompt-examples"
@@ -132,6 +133,23 @@
               "api-reference/agents/update",
               "api-reference/agents/delete",
               "api-reference/agents/publish"
+            ]
+          },
+          {
+            "group": "Agent Business Hours",
+            "pages": [
+              "api-reference/agent-business-config/show",
+              "api-reference/agent-business-config/update"
+            ]
+          },
+          {
+            "group": "Agent Closures",
+            "pages": [
+              "api-reference/agent-closures/list",
+              "api-reference/agent-closures/create",
+              "api-reference/agent-closures/show",
+              "api-reference/agent-closures/update",
+              "api-reference/agent-closures/delete"
             ]
           },
           {
